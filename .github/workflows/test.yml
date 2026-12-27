@@ -1,0 +1,23 @@
+name: Validate Bridge Beacon
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Run unit and loopback integration tests
+        run: python -B -m unittest discover -s tests -v
+      - name: Windows tray dependency import
+        if: runner.os == 'Windows'
+        run: |
+          python -m pip install -r requirements-tray.txt
+          python -c "import pystray; from PIL import Image; print('Tray imports OK')"
