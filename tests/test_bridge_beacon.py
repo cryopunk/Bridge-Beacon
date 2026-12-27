@@ -89,6 +89,16 @@ class ClassificationTests(unittest.TestCase):
         with patch.object(sys, "platform", "linux"):
             self.assertIsNone(beacon.windows_process_present(("proton-bridge.exe",)))
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows native process snapshot")
+    def test_native_snapshot_matches_current_executable(self):
+        # This process is alive throughout the snapshot; no Bridge needed.
+        # Match its executable name alone, not the command line or path.
+        current_name = os.path.basename(sys.executable)
+        self.assertIs(beacon.windows_process_present((current_name,)), True)
+        # An impossible Windows executable base name checks the full snapshot's
+        # negative path deterministically rather than relying on Bridge's absence.
+        self.assertIs(beacon.windows_process_present(("invalid|fixture.exe",)), False)
+
 
 class SocketIntegrationTests(unittest.TestCase):
     def listener(self):
@@ -110,7 +120,13 @@ class SocketIntegrationTests(unittest.TestCase):
         # Keep the port bound but not listening, so unrelated rebinds cannot race.
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
             sock.bind(("127.0.0.1", 0))
-            self.assertEqual(beacon.port_status(sock.getsockname()[1], 1), "closed")
+            result = beacon.port_status(sock.getsockname()[1], 1)
+            # Windows can time out rather than refuse a bound-but-nonlistening
+            # loopback port. A timeout stays inconclusive; it is never open.
+            if sys.platform == "win32":
+                self.assertIn(result, ("closed", "unknown"))
+            else:
+                self.assertEqual(result, "closed")
 
     def test_actual_entry_point_and_connect_only(self):
         with self.listener() as imap, self.listener() as smtp:
